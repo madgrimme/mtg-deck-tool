@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slime — MTG Deck Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;0,9..144,900;1,9..144,500;1,9..144,700&family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #0a1610;
+    --bg-surface: #10201a;
+    --bg-elevated: #172c24;
+    --border-subtle: #22392c;
+    --border-strong: #2e5240;
+    --ink: #ebf4e8;
+    --ink-muted: #8ba594;
+    --ink-quiet: #5c7a68;
+    --slime: #9fdb5a;
+    --slime-bright: #b8f26a;
+    --slime-glow: #6faf3d;
+    --toxin: #e0e559;
+    --burn: #ef7040;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100vh; }
+  body {
+    background: var(--bg-deep);
+    color: var(--ink);
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding: 32px 24px 64px;
+    background-image:
+      radial-gradient(ellipse at 20% 10%, rgba(159, 219, 90, 0.04) 0%, transparent 40%),
+      radial-gradient(ellipse at 80% 60%, rgba(166, 133, 226, 0.03) 0%, transparent 40%);
+    background-attachment: fixed;
+  }
+  .app {
+    max-width: 960px;
+    margin: 0 auto;
+  }
+
+  /* ── Header ───────────────────── */
+  header {
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 40px;
+  }
+  header .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--slime);
+    margin-bottom: 12px;
+  }
+  header h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-style: italic;
+    font-size: clamp(40px, 6vw, 64px);
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+  header h1 .accent { color: var(--slime-bright); }
+  header .subtitle {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-size: 18px;
+    color: var(--ink-muted);
+    margin-top: 12px;
+    max-width: 600px;
+    font-style: italic;
+  }
+
+  /* ── Panels ───────────────────── */
+  .panel {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 4px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .panel-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--slime);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .panel-label::before {
+    content: "";
+    width: 24px; height: 1px; background: var(--slime);
+  }
+
+  /* ── Card picker ──────────────── */
+  .card-search {
+    position: relative;
+  }
+  .card-search input {
+    width: 100%;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    color: var(--ink);
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    font-size: 16px;
+    padding: 14px 16px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .card-search input:focus {
+    border-color: var(--slime);
+  }
+  .card-search input::placeholder { color: var(--ink-quiet); }
+
+  .suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0; right: 0;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-top: none;
+    border-radius: 0 0 3px 3px;
+    max-height: 280px;
+    overflow-y: auto;
+    z-index: 10;
+    display: none;
+  }
+  .suggestions.active { display: block; }
+  .suggestions .item {
+    padding: 10px 16px;
+    cursor: pointer;
+    font-size: 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--ink);
+    transition: background 0.1s;
+  }
+  .suggestions .item:hover, .suggestions .item.selected {
+    background: var(--bg-surface);
+    color: var(--slime-bright);
+  }
+  .suggestions .item:last-child { border-bottom: none; }
+
+  .selected-card {
+    display: none;
+    margin-top: 20px;
+    padding: 16px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    display: none;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .selected-card.active { display: flex; }
+  .selected-card img {
+    width: 120px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .selected-card .info { flex: 1; }
+  .selected-card h3 {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 22px;
+    color: var(--slime-bright);
+    margin-bottom: 4px;
+  }
+  .selected-card .type-line {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-bottom: 8px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .selected-card .oracle {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ink);
+    white-space: pre-wrap;
+  }
+  .selected-card .legalities {
+    margin-top: 8px;
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--ink-quiet);
+  }
+  .selected-card .legalities .legal { color: var(--slime); }
+  .selected-card .legalities .banned { color: var(--burn); }
+
+  /* ── Sliders ──────────────────── */
+  .sliders {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 640px) {
+    .sliders { grid-template-columns: 1fr; }
+  }
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .slider-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ink-quiet);
+  }
+  .slider-labels .left { color: var(--ink-muted); }
+  .slider-labels .right { color: var(--ink-muted); }
+  .slider-row input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--bg-elevated);
+    border-radius: 2px;
+    outline: none;
+    border: 1px solid var(--border-strong);
+  }
+  .slider-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px; height: 18px;
+    background: var(--slime);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(159, 219, 90, 0.4);
+  }
+  .slider-row input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px;
+    background: var(--slime);
+    border-radius: 50%;
+    cursor: pointer;
+    border: none;
+  }
+  .slider-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--slime);
+    text-align: center;
+  }
+
+  /* ── Format select ────────────── */
+  .format-row {
+    display: flex;
+    gap: 12px;
+  }
+  .format-row button {
+    flex: 1;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 12px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .format-row button.active {
+    background: var(--slime);
+    color: var(--bg-deep);
+    border-color: var(--slime);
+    font-weight: 500;
+  }
+
+  /* ── Generate button ──────────── */
+  .generate-btn {
+    width: 100%;
+    background: var(--slime);
+    color: var(--bg-deep);
+    border: none;
+    border-radius: 3px;
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: 22px;
+    padding: 18px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: -0.01em;
+    box-shadow: 0 0 24px rgba(159, 219, 90, 0.15);
+  }
+  .generate-btn:hover:not(:disabled) {
+    background: var(--slime-bright);
+    box-shadow: 0 0 32px rgba(159, 219, 90, 0.3);
+  }
+  .generate-btn:disabled {
+    background: var(--bg-elevated);
+    color: var(--ink-quiet);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  /* ── Output ───────────────────── */
+  .output {
+    display: none;
+    margin-top: 40px;
+  }
+  .output.active { display: block; }
+  .output-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: end;
+    margin-bottom: 20px;
+  }
+  .output h2 {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: clamp(28px, 4vw, 40px);
+    line-height: 1;
+    color: var(--slime-bright);
+    letter-spacing: -0.02em;
+  }
+  .output .tagline {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: 18px;
+    color: var(--ink-muted);
+    margin-top: 12px;
+    line-height: 1.4;
+  }
+  .output-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+    margin-top: 24px;
+  }
+  @media (max-width: 780px) {
+    .output-body { grid-template-columns: 1fr; }
+  }
+
+  .decklist-panel {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 4px;
+  }
+  .decklist-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+  }
+  .decklist-panel-header span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-quiet);
+  }
+  .copy-btn {
+    background: transparent;
+    border: 1px solid var(--border-strong);
+    color: var(--slime);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .copy-btn:hover, .copy-btn.copied {
+    background: var(--slime);
+    color: var(--bg-deep);
+    border-color: var(--slime);
+  }
+  .decklist-panel pre {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: var(--ink);
+    padding: 16px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .decklist-panel .card-line {
+    cursor: help;
+    padding: 1px 4px;
+    margin: -1px -4px;
+    border-radius: 2px;
+    display: inline-block;
+    position: relative;
+  }
+  .decklist-panel .card-line:hover {
+    background: var(--bg-elevated);
+    color: var(--slime-bright);
+  }
+  .decklist-panel .land { color: var(--ink-muted); }
+
+  /* Tooltip for hints */
+  .hint-tooltip {
+    position: absolute;
+    background: var(--bg-elevated);
+    border: 1px solid var(--slime);
+    color: var(--ink);
+    padding: 8px 12px;
+    border-radius: 3px;
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 13px;
+    line-height: 1.4;
+    max-width: 240px;
+    z-index: 100;
+    pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    display: none;
+  }
+  .hint-tooltip.active { display: block; }
+
+  .notes-panel h4 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--slime);
+    margin: 20px 0 8px;
+    font-weight: 500;
+  }
+  .notes-panel h4:first-child { margin-top: 0; }
+  .notes-panel p, .notes-panel li {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink);
+    margin-bottom: 10px;
+  }
+  .notes-panel ul {
+    list-style: none;
+    padding-left: 16px;
+  }
+  .notes-panel li {
+    position: relative;
+    padding-left: 4px;
+  }
+  .notes-panel li::before {
+    content: "▸";
+    position: absolute;
+    left: -14px;
+    color: var(--slime);
+    top: 2px;
+    font-size: 11px;
+  }
+  .notes-panel strong { color: var(--slime-bright); font-weight: 500; }
+  .notes-panel em { color: var(--ink-muted); font-style: italic; }
+
+  /* ── Loading ──────────────────── */
+  .loading {
+    text-align: center;
+    padding: 48px 0;
+    display: none;
+  }
+  .loading.active { display: block; }
+  .loading .msg {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 18px;
+    color: var(--slime);
+    margin-bottom: 12px;
+  }
+  .loading .dots {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px;
+    color: var(--slime-bright);
+    letter-spacing: 0.4em;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+  .loading .dots span { animation: pulse 1.4s infinite; display: inline-block; }
+  .loading .dots span:nth-child(2) { animation-delay: 0.2s; }
+  .loading .dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  /* ── Error ────────────────────── */
+  .error {
+    background: rgba(239, 112, 64, 0.1);
+    border: 1px solid var(--burn);
+    border-radius: 3px;
+    padding: 16px;
+    color: var(--burn);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    margin-top: 16px;
+    display: none;
+  }
+  .error.active { display: block; }
+
+  /* ── Non-buildaround alternative panel ─── */
+  .alt-panel {
+    background: rgba(224, 229, 89, 0.06);
+    border: 1px solid var(--toxin);
+    border-radius: 3px;
+    padding: 16px;
+    margin-top: 16px;
+    display: none;
+  }
+  .alt-panel.active { display: block; }
+  .alt-panel h4 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--toxin);
+    margin-bottom: 8px;
+  }
+  .alt-panel p {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink);
+    margin-bottom: 12px;
+  }
+  .alt-panel .alt-options {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .alt-panel button {
+    background: transparent;
+    border: 1px solid var(--toxin);
+    color: var(--toxin);
+    padding: 6px 12px;
+    border-radius: 3px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .alt-panel button:hover {
+    background: var(--toxin);
+    color: var(--bg-deep);
+  }
+  .alt-panel .force-btn {
+    border-color: var(--ink-quiet);
+    color: var(--ink-quiet);
+  }
+
+  /* ── Card chips ─────────────── */
+  .chip-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+    min-height: 0;
+  }
+  .chip-container:empty { margin-top: 0; }
+  .card-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 6px 8px 6px 6px;
+    max-width: 100%;
+    position: relative;
+    transition: border-color 0.15s;
+  }
+  .card-chip:hover {
+    border-color: var(--slime);
+  }
+  .card-chip img {
+    width: 40px;
+    height: 56px;
+    border-radius: 2px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+  .card-chip .chip-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .card-chip .chip-name {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 15px;
+    color: var(--slime-bright);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
+  }
+  .card-chip .chip-cost {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--ink-quiet);
+  }
+  .card-chip .chip-remove {
+    background: transparent;
+    border: none;
+    color: var(--ink-quiet);
+    cursor: pointer;
+    padding: 4px 6px;
+    font-size: 14px;
+    line-height: 1;
+    border-radius: 2px;
+    transition: all 0.15s;
+    margin-left: 4px;
+  }
+  .card-chip .chip-remove:hover {
+    background: var(--burn);
+    color: var(--bg-deep);
+  }
+  .color-warning {
+    display: none;
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: rgba(239, 112, 64, 0.08);
+    border: 1px solid var(--burn);
+    border-radius: 3px;
+    color: var(--burn);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+  }
+  .color-warning.active { display: block; }
+
+  /* Card preview on chip hover */
+  .card-preview {
+    position: absolute;
+    z-index: 1000;
+    background: var(--bg-elevated);
+    border: 1px solid var(--slime);
+    border-radius: 4px;
+    padding: 8px;
+    max-width: 280px;
+    pointer-events: none;
+    display: none;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+  }
+  .card-preview.active { display: block; }
+  .card-preview img {
+    width: 100%;
+    border-radius: 3px;
+    display: block;
+    margin-bottom: 8px;
+  }
+  .card-preview .preview-oracle {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--ink);
+    white-space: pre-wrap;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .model-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--ink-quiet);
+    margin-top: 8px;
+  }
+  .model-badge .model-name { color: var(--slime); }
+
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <header>
+    <div class="eyebrow">MTG DECK TOOL · V1 · MADGRIMME</div>
+    <h1>Slime <span class="accent">Tool</span></h1>
+    <p class="subtitle">Pick one or more cards. Turn the knobs. Get a deck built in your voice.</p>
+    <div class="model-badge">POWERED BY <span class="model-name">CLAUDE SONNET 4.6</span></div>
+  </header>
+
+  <!-- Card picker -->
+  <div class="panel">
+    <div class="panel-label">Build around <span style="font-family: 'Fraunces', serif; font-style: italic; text-transform: none; letter-spacing: 0; color: var(--ink-muted); margin-left: 8px; font-size: 12px;">(up to 5 cards)</span></div>
+    <div class="card-search">
+      <input type="text" id="cardInput" placeholder="Start typing a card name…" autocomplete="off">
+      <div class="suggestions" id="suggestions"></div>
+    </div>
+    <div class="chip-container" id="chipContainer"></div>
+    <div class="color-warning" id="colorWarning"></div>
+    <div class="alt-panel" id="altPanel">
+      <h4>⚠ Not obviously a build-around</h4>
+      <p id="altReason"></p>
+      <div class="alt-options" id="altOptions"></div>
+    </div>
+  </div>
+
+  <!-- Format -->
+  <div class="panel">
+    <div class="panel-label">Format</div>
+    <div class="format-row">
+      <button data-format="standard" class="active">Standard</button>
+      <button data-format="alchemy">Alchemy</button>
+    </div>
+  </div>
+
+  <!-- Vibe sliders -->
+  <div class="panel">
+    <div class="panel-label">Vibe</div>
+    <div class="sliders">
+      <div class="slider-row">
+        <div class="slider-labels">
+          <span class="left">Tuned</span>
+          <span class="right">Jank</span>
+        </div>
+        <input type="range" id="jank" min="0" max="10" value="4">
+        <div class="slider-value"><span id="jankVal">4</span> / 10</div>
+      </div>
+      <div class="slider-row">
+        <div class="slider-labels">
+          <span class="left">Solitaire</span>
+          <span class="right">Interactive</span>
+        </div>
+        <input type="range" id="interactive" min="0" max="10" value="5">
+        <div class="slider-value"><span id="interactiveVal">5</span> / 10</div>
+      </div>
+      <div class="slider-row">
+        <div class="slider-labels">
+          <span class="left">Focused</span>
+          <span class="right">Toolbox</span>
+        </div>
+        <input type="range" id="toolbox" min="0" max="10" value="6">
+        <div class="slider-value"><span id="toolboxVal">6</span> / 10</div>
+      </div>
+      <div class="slider-row">
+        <div class="slider-labels">
+          <span class="left">Value</span>
+          <span class="right">Combo</span>
+        </div>
+        <input type="range" id="combo" min="0" max="10" value="6">
+        <div class="slider-value"><span id="comboVal">6</span> / 10</div>
+      </div>
+    </div>
+  </div>
+
+  <button class="generate-btn" id="generateBtn" disabled>Generate deck</button>
+  <div class="error" id="errorBox"></div>
+
+  <!-- Loading -->
+  <div class="loading" id="loading">
+    <div class="msg" id="loadingMsg">Stacking multipliers…</div>
+    <div class="dots"><span>·</span><span>·</span><span>·</span></div>
+  </div>
+
+  <!-- Output -->
+  <div class="output" id="output">
+    <div class="output-header">
+      <div>
+        <h2 id="deckName">Deck</h2>
+        <p class="tagline" id="deckTagline"></p>
+      </div>
+    </div>
+    <div class="output-body">
+      <div class="decklist-panel">
+        <div class="decklist-panel-header">
+          <span id="deckMeta">Maindeck · 60</span>
+          <button class="copy-btn" id="copyDeckBtn">Copy</button>
+        </div>
+        <pre id="deckList"></pre>
+      </div>
+      <div class="notes-panel" id="notesPanel"></div>
+    </div>
+  </div>
+
+  <div class="hint-tooltip" id="hintTooltip"></div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────
+const state = {
+  selectedCards: [],  // array of card objects
+  MAX_CARDS: 5,
+  format: 'standard',
+  vibe: { jank: 4, interactive: 5, toolbox: 6, combo: 6 },
+  forcedBuildAround: false, // user overrode the "not a build-around" warning
+};
+
+// Style doc and archetype library are fetched from the repo at startup.
+// Editing style.md or archetypes.md in the repo updates the tool on next deploy.
+let STYLE_DOC = '';
+let ARCHETYPE_LIBRARY = '';
+
+// Loading messages, in Madgrimme flavor
+const LOADING_MESSAGES = [
+  "Stacking multipliers…",
+  "Consulting the graveyard…",
+  "Rolling Doubling Season…",
+  "Counting Slimes in exile…",
+  "Milling for value…",
+  "Checking Bant's not four colors…",
+  "Waking Elspeth up…",
+];
+
+// ─────────────────────────────────────────────────────────────
+// CARD SEARCH — local against the GitHub-hosted card pool
+// ─────────────────────────────────────────────────────────────
+const cardInput = document.getElementById('cardInput');
+const suggestions = document.getElementById('suggestions');
+const altPanel = document.getElementById('altPanel');
+const generateBtn = document.getElementById('generateBtn');
+
+let cardPool = [];       // full card objects, filtered
+let cardNameIndex = [];  // lowercase names for fast search
+
+// Load the pool on startup, disable input until ready
+cardInput.disabled = true;
+cardInput.placeholder = 'Loading card pool…';
+loadCardPool();
+
+async function loadCardPool() {
+  cardInput.disabled = true;
+  cardInput.placeholder = 'Loading card pool…';
+  hideError();
+
+  try {
+    // Fetch card pool, style doc, and archetype library in parallel.
+    // All three live in the same repo and are served as static files by Vercel.
+    const [poolRes, styleRes, archRes] = await Promise.all([
+      fetch('/scryfall-standard-alchemy.json'),
+      fetch('/style.md'),
+      fetch('/archetypes.md'),
+    ]);
+
+    if (!poolRes.ok) throw new Error(`Card pool fetch failed: ${poolRes.status}`);
+    if (!styleRes.ok) throw new Error(`Style doc fetch failed: ${styleRes.status}`);
+    if (!archRes.ok) throw new Error(`Archetype library fetch failed: ${archRes.status}`);
+
+    cardPool = await poolRes.json();
+    STYLE_DOC = await styleRes.text();
+    ARCHETYPE_LIBRARY = await archRes.text();
+
+    cardNameIndex = cardPool.map(c => ({ name: c.name, lower: c.name.toLowerCase() }));
+    cardInput.disabled = false;
+    cardInput.placeholder = `Start typing a card name… (${cardPool.length.toLocaleString()} cards loaded)`;
+    cardInput.focus();
+    console.log('Loaded', cardPool.length, 'cards,', STYLE_DOC.length, 'chars of style doc,', ARCHETYPE_LIBRARY.length, 'chars of archetype library');
+  } catch (err) {
+    console.error('Load failed:', err);
+    cardInput.placeholder = 'Failed to load data';
+    showError(`Could not load app data: ${err.message}`, true);
+  }
+}
+
+let searchTimer = null;
+let selectedSuggestionIdx = -1;
+let currentSuggestions = [];
+
+cardInput.addEventListener('input', (e) => {
+  const q = e.target.value.trim();
+  clearTimeout(searchTimer);
+  if (q.length < 2) {
+    suggestions.classList.remove('active');
+    return;
+  }
+  // Local search is instant — no debounce needed, but small delay smooths typing
+  searchTimer = setTimeout(() => searchLocal(q), 50);
+});
+
+cardInput.addEventListener('keydown', (e) => {
+  if (!suggestions.classList.contains('active')) return;
+  const items = suggestions.querySelectorAll('.item');
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    selectedSuggestionIdx = Math.min(selectedSuggestionIdx + 1, items.length - 1);
+    updateSelectedSuggestion();
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    selectedSuggestionIdx = Math.max(selectedSuggestionIdx - 1, 0);
+    updateSelectedSuggestion();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (selectedSuggestionIdx >= 0 && currentSuggestions[selectedSuggestionIdx]) {
+      pickCard(currentSuggestions[selectedSuggestionIdx]);
+    } else if (currentSuggestions[0]) {
+      pickCard(currentSuggestions[0]);
+    }
+  } else if (e.key === 'Escape') {
+    suggestions.classList.remove('active');
+  }
+});
+
+function updateSelectedSuggestion() {
+  suggestions.querySelectorAll('.item').forEach((item, i) => {
+    item.classList.toggle('selected', i === selectedSuggestionIdx);
+  });
+}
+
+function searchLocal(query) {
+  const q = query.toLowerCase();
+  // Rank: exact prefix > word-start match > substring match
+  const prefix = [];
+  const wordStart = [];
+  const substring = [];
+  for (const entry of cardNameIndex) {
+    if (entry.lower.startsWith(q)) {
+      prefix.push(entry.name);
+    } else if (entry.lower.includes(' ' + q) || entry.lower.includes(',' + q)) {
+      wordStart.push(entry.name);
+    } else if (entry.lower.includes(q)) {
+      substring.push(entry.name);
+    }
+    if (prefix.length >= 8) break;
+  }
+  currentSuggestions = [...prefix, ...wordStart, ...substring].slice(0, 8);
+  renderSuggestions();
+}
+
+function renderSuggestions() {
+  if (!currentSuggestions.length) {
+    suggestions.classList.remove('active');
+    return;
+  }
+  suggestions.innerHTML = currentSuggestions.map((name, i) =>
+    `<div class="item" data-idx="${i}">${escapeHtml(name)}</div>`
+  ).join('');
+  suggestions.classList.add('active');
+  selectedSuggestionIdx = -1;
+  suggestions.querySelectorAll('.item').forEach(item => {
+    item.addEventListener('click', () => pickCard(item.textContent));
+  });
+}
+
+function pickCard(name) {
+  suggestions.classList.remove('active');
+  cardInput.value = '';  // Clear input for next pick
+
+  // Look up in the pool
+  const card = cardPool.find(c => c.name === name);
+  if (!card) {
+    showError(`Card "${name}" not found in the loaded pool.`);
+    return;
+  }
+  // Prevent duplicates
+  if (state.selectedCards.some(c => c.name === card.name)) {
+    return;
+  }
+  // Enforce max
+  if (state.selectedCards.length >= state.MAX_CARDS) {
+    showError(`Max ${state.MAX_CARDS} cards. Remove one first.`);
+    return;
+  }
+
+  // Non-build-around check only fires for the FIRST card
+  if (state.selectedCards.length === 0) {
+    const alt = checkBuildAround(card);
+    if (alt && !state.forcedBuildAround) {
+      showAltPanel(card, alt);
+      return;
+    }
+  }
+
+  state.selectedCards.push(card);
+  state.forcedBuildAround = false;
+  altPanel.classList.remove('active');
+  renderChips();
+  checkColorIdentity();
+  updateGenerateBtn();
+  cardInput.focus();
+}
+
+function removeCard(name) {
+  state.selectedCards = state.selectedCards.filter(c => c.name !== name);
+  renderChips();
+  checkColorIdentity();
+  updateGenerateBtn();
+}
+
+function renderChips() {
+  const container = document.getElementById('chipContainer');
+  container.innerHTML = '';
+  state.selectedCards.forEach(card => {
+    const chip = document.createElement('div');
+    chip.className = 'card-chip';
+
+    let img = card.image_uris?.normal || (card.card_faces && card.card_faces[0]?.image_uris?.normal) || '';
+    let oracle = card.oracle_text || (card.card_faces?.map(f => `${f.name}\n${f.oracle_text}`).join('\n\n// ')) || '';
+    let cost = card.mana_cost || (card.card_faces?.[0]?.mana_cost) || '';
+
+    chip.innerHTML = `
+      <img src="${escapeHtml(img)}" alt="">
+      <div class="chip-info">
+        <span class="chip-name">${escapeHtml(card.name)}</span>
+        <span class="chip-cost">${escapeHtml(cost)} · ${escapeHtml(card.type_line || '').split('—')[0].trim()}</span>
+      </div>
+      <button class="chip-remove" data-name="${escapeHtml(card.name)}" title="Remove">✕</button>
+    `;
+
+    // Hover preview
+    chip.addEventListener('mouseenter', (e) => showPreview(e, img, oracle));
+    chip.addEventListener('mousemove', movePreview);
+    chip.addEventListener('mouseleave', hidePreview);
+
+    chip.querySelector('.chip-remove').addEventListener('click', (e) => {
+      e.stopPropagation();
+      hidePreview();
+      removeCard(card.name);
+    });
+    container.appendChild(chip);
+  });
+}
+
+let previewEl = null;
+function showPreview(e, img, oracle) {
+  hidePreview();
+  previewEl = document.createElement('div');
+  previewEl.className = 'card-preview active';
+  previewEl.innerHTML = img
+    ? `<img src="${escapeHtml(img)}" alt=""><div class="preview-oracle">${escapeHtml(oracle)}</div>`
+    : `<div class="preview-oracle">${escapeHtml(oracle)}</div>`;
+  document.body.appendChild(previewEl);
+  movePreview(e);
+}
+function movePreview(e) {
+  if (!previewEl) return;
+  const rect = previewEl.getBoundingClientRect();
+  let left = e.clientX + 20;
+  let top = e.clientY + 20;
+  if (left + rect.width > window.innerWidth) left = e.clientX - rect.width - 20;
+  if (top + rect.height > window.innerHeight) top = window.innerHeight - rect.height - 10;
+  previewEl.style.left = left + 'px';
+  previewEl.style.top = top + 'px';
+}
+function hidePreview() {
+  if (previewEl) {
+    previewEl.remove();
+    previewEl = null;
+  }
+}
+
+function showAltPanel(card, altData) {
+  document.getElementById('altReason').textContent = altData.reason;
+  const optsEl = document.getElementById('altOptions');
+  optsEl.innerHTML = '';
+  altData.alternatives.forEach(alt => {
+    const btn = document.createElement('button');
+    btn.textContent = alt.label;
+    if (alt.action === 'force') btn.classList.add('force-btn');
+    btn.onclick = () => {
+      if (alt.action === 'clear') {
+        cardInput.value = '';
+        altPanel.classList.remove('active');
+        cardInput.focus();
+      } else if (alt.action === 'force') {
+        state.forcedBuildAround = true;
+        altPanel.classList.remove('active');
+        pickCard(card.name);  // Re-attempt with force flag
+      }
+    };
+    optsEl.appendChild(btn);
+  });
+  altPanel.classList.add('active');
+}
+
+function checkColorIdentity() {
+  const colors = new Set();
+  state.selectedCards.forEach(card => {
+    (card.color_identity || []).forEach(c => colors.add(c));
+  });
+  const warningEl = document.getElementById('colorWarning');
+  if (colors.size >= 4) {
+    warningEl.textContent = `⚠ ${colors.size} colors selected (${[...colors].join('')}) — Madgrimme rule 7: three colors max.`;
+    warningEl.classList.add('active');
+  } else {
+    warningEl.classList.remove('active');
+  }
+}
+
+// renderSelectedCard removed — replaced by renderChips
+
+// Returns { reason, alternatives } if the card isn't a good build-around, else null.
+function checkBuildAround(card) {
+  const type = (card.type_line || '').toLowerCase();
+  const text = (card.oracle_text || '').toLowerCase();
+  const cmc = card.cmc || 0;
+
+  if (type.includes('basic land')) {
+    return {
+      reason: "That's a basic land. Any deck could be built around any basic land, so this doesn't narrow anything down.",
+      alternatives: [{ label: 'Pick something else', action: 'clear' }]
+    };
+  }
+  if (type.includes('creature') && text.length < 30 && cmc <= 2 && !text.includes('add') && !text.includes('draw')) {
+    return {
+      reason: "This looks like a support card, not a build-around. Small vanilla creatures usually fit into a deck rather than define one.",
+      alternatives: [
+        { label: 'Pick something else', action: 'clear' },
+        { label: 'Use it as a support piece anyway', action: 'force' }
+      ]
+    };
+  }
+  if ((type.includes('creature') || type.includes('artifact')) && text.includes('{t}: add') && cmc <= 2 && text.length < 80) {
+    return {
+      reason: "This is ramp/mana — useful in many decks, but usually not the reason to build one. Pick a payoff and I'll include mana as needed.",
+      alternatives: [
+        { label: 'Pick something else', action: 'clear' },
+        { label: 'Force a ramp-focused deck', action: 'force' }
+      ]
+    };
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────────────────────
+// FORMAT + SLIDERS
+// ─────────────────────────────────────────────────────────────
+document.querySelectorAll('.format-row button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.format-row button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.format = btn.dataset.format;
+  });
+});
+
+['jank', 'interactive', 'toolbox', 'combo'].forEach(key => {
+  const el = document.getElementById(key);
+  const valEl = document.getElementById(key + 'Val');
+  el.addEventListener('input', () => {
+    state.vibe[key] = parseInt(el.value, 10);
+    valEl.textContent = el.value;
+  });
+});
+
+function updateGenerateBtn() {
+  const colors = new Set();
+  state.selectedCards.forEach(c => (c.color_identity || []).forEach(k => colors.add(k)));
+  const tooManyColors = colors.size >= 4;
+  generateBtn.disabled = state.selectedCards.length === 0 || tooManyColors;
+  generateBtn.textContent = state.selectedCards.length === 0
+    ? 'Generate deck'
+    : `Generate deck around ${state.selectedCards.length} card${state.selectedCards.length > 1 ? 's' : ''}`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// GENERATE — call Claude via /v1/messages
+// ─────────────────────────────────────────────────────────────
+generateBtn.addEventListener('click', generateDeck);
+
+async function generateDeck() {
+  hideError();
+  document.getElementById('output').classList.remove('active');
+  document.getElementById('loading').classList.add('active');
+  document.getElementById('loadingMsg').textContent =
+    LOADING_MESSAGES[Math.floor(Math.random() * LOADING_MESSAGES.length)];
+  generateBtn.disabled = true;
+
+  const messages = [{ role: "user", content: buildPrompt() }];
+  const MAX_RETRIES = 2;
+
+  try {
+    let parsed = null;
+    let validation = null;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      if (attempt > 0) {
+        document.getElementById('loadingMsg').textContent =
+          `Fixing card count (retry ${attempt}/${MAX_RETRIES})…`;
+      }
+
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-6",
+          max_tokens: 8000,
+          messages
+        })
+      });
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`API error ${response.status}: ${errText.slice(0, 200)}`);
+      }
+      const data = await response.json();
+      const text = data.content.map(b => b.text || "").join("");
+      console.log(`Attempt ${attempt + 1} raw response (${text.length} chars):`, text.slice(0, 300) + (text.length > 300 ? '…' : ''));
+      console.log(`Stop reason: ${data.stop_reason}, output tokens: ${data.usage?.output_tokens}`);
+      if (data.stop_reason === 'max_tokens') {
+        console.warn('Response was truncated — hit max_tokens limit');
+      }
+      try {
+        parsed = parseDeckResponse(text);
+      } catch (parseErr) {
+        console.error('Parse error:', parseErr, 'Full text:', text);
+        throw new Error(`Could not parse response: ${parseErr.message}`);
+      }
+      validation = validateDeck(parsed);
+
+      console.log(`Attempt ${attempt + 1}: main=${validation.mainCount}, side=${validation.sideCount}, unknown=${validation.unknownCards.length}`);
+
+      if (validation.ok) break;
+
+      // Push assistant response, then a correction message, then retry
+      if (attempt < MAX_RETRIES) {
+        messages.push({ role: "assistant", content: text });
+        messages.push({ role: "user", content: buildFixMessage(validation) });
+      }
+    }
+
+    if (!validation.ok) {
+      // Show what we got anyway but flag issues
+      showError(`Could not get a valid 60-card deck after ${MAX_RETRIES + 1} attempts. Showing best attempt (main: ${validation.mainCount}, side: ${validation.sideCount}). Unknown cards: ${validation.unknownCards.join(', ') || 'none'}`);
+    }
+    renderDeck(parsed, validation);
+  } catch (err) {
+    console.error(err);
+    showError('Deck generation failed: ' + err.message);
+  } finally {
+    document.getElementById('loading').classList.remove('active');
+    generateBtn.disabled = false;
+  }
+}
+
+function validateDeck(deck) {
+  // Accept either format: {maindeck: [{n,c}]} OR {decklist: "Deck\n4 Card..."}
+  // Normalize to the array format so the rest of the app works uniformly.
+  if ((!deck.maindeck || deck.maindeck.length === 0) && deck.decklist) {
+    const parsed = parseDecklistText(deck.decklist);
+    deck.maindeck = parsed.maindeck;
+    deck.sideboard = parsed.sideboard;
+    console.log('Normalized text decklist into arrays:', deck.maindeck.length, 'main entries,', deck.sideboard.length, 'side entries');
+  }
+
+  const main = deck.maindeck || [];
+  const side = deck.sideboard || [];
+  const mainCount = main.reduce((s, e) => s + (e.c || 0), 0);
+  const sideCount = side.reduce((s, e) => s + (e.c || 0), 0);
+
+  // Card existence check against the pool
+  const poolNames = new Set(cardPool.map(c => c.name));
+  const basics = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes']);
+  const unknownCards = [];
+  [...main, ...side].forEach(e => {
+    if (!poolNames.has(e.n) && !basics.has(e.n)) {
+      unknownCards.push(e.n);
+    }
+  });
+
+  const ok = mainCount === 60 && sideCount <= 15 && unknownCards.length === 0;
+  return { ok, mainCount, sideCount, unknownCards };
+}
+
+// Parse a "Deck\n4 Card Name\n..." style text decklist into {n, c} arrays.
+// Handles both Arena format and free-form.
+function parseDecklistText(text) {
+  const lines = text.split(/\r?\n/);
+  const maindeck = [];
+  const sideboard = [];
+  let target = maindeck;
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^deck\s*$/i.test(line)) { target = maindeck; continue; }
+    if (/^sideboard\s*$/i.test(line)) { target = sideboard; continue; }
+    // Match "N Card Name" or "Nx Card Name"
+    const match = line.match(/^(\d+)x?\s+(.+?)\s*(?:\(\w+\))?\s*(?:\d+)?\s*$/);
+    if (match) {
+      target.push({ n: match[2].trim(), c: parseInt(match[1], 10) });
+    }
+  }
+  return { maindeck, sideboard };
+}
+
+function buildFixMessage(validation) {
+  const problems = [];
+  if (validation.mainCount !== 60) {
+    const diff = 60 - validation.mainCount;
+    problems.push(`Your maindeck has ${validation.mainCount} cards. It must be EXACTLY 60. ${diff > 0 ? `Add ${diff} more.` : `Remove ${-diff}.`} Recount every "c" value in maindeck and adjust so they sum to 60.`);
+  }
+  if (validation.sideCount > 15) {
+    problems.push(`Your sideboard has ${validation.sideCount} cards. Max is 15. Remove ${validation.sideCount - 15}.`);
+  }
+  if (validation.unknownCards.length > 0) {
+    problems.push(`These cards are not in the pool and cannot be used: ${validation.unknownCards.join(', ')}. Replace each with a legal card from the pool.`);
+  }
+  return `The deck you sent has problems:
+
+${problems.map(p => '- ' + p).join('\n')}
+
+Please rebuild and respond with the corrected JSON. Same schema, same style. Fix ONLY the issues above; keep everything else the same.`;
+}
+
+function buildPrompt() {
+  // Compute color identity of picks
+  const pickedColors = new Set();
+  state.selectedCards.forEach(c => (c.color_identity || []).forEach(k => pickedColors.add(k)));
+
+  // Filter pool: same color identity subset + colorless. This is what Claude will build from.
+  const filteredPool = cardPool.filter(card => {
+    const ci = card.color_identity || [];
+    // Include if the card's color identity is a subset of the picked colors
+    return ci.every(c => pickedColors.size === 0 || pickedColors.has(c));
+  });
+
+  // Format legality filter
+  const formatKey = state.format;
+  const legalPool = filteredPool.filter(card => {
+    const legality = card.legalities?.[formatKey];
+    return legality === 'legal' || legality === 'restricted';
+  });
+
+  // Strip to essentials for token efficiency
+  const compactPool = legalPool.map(card => {
+    const face = card.card_faces?.[0];
+    return {
+      n: card.name,
+      c: card.mana_cost || face?.mana_cost || '',
+      t: card.type_line || face?.type_line || '',
+      o: card.oracle_text || card.card_faces?.map(f => `${f.name}: ${f.oracle_text}`).join(' // ') || '',
+      r: card.rarity,
+      ci: (card.color_identity || []).join('')
+    };
+  });
+
+  const picksBlurb = state.selectedCards.map(c => {
+    const cost = c.mana_cost || c.card_faces?.[0]?.mana_cost || '';
+    const oracle = c.oracle_text || c.card_faces?.map(f => `${f.name}: ${f.oracle_text}`).join(' // ') || '';
+    return `- ${c.name} ${cost} (${c.type_line}): ${oracle}`;
+  }).join('\n');
+
+  console.log(`Sending ${compactPool.length} cards in the pool to Claude`);
+  return `You are helping Madgrimme build an MTG Arena deck. Follow the style doc and archetype library exactly.
+
+<style_doc>
+${STYLE_DOC}
+</style_doc>
+
+<archetype_library>
+${ARCHETYPE_LIBRARY}
+</archetype_library>
+
+<build_request>
+Build around ${state.selectedCards.length === 1 ? 'this card' : 'these cards (as a seed engine — build a deck where they work together)'}:
+${picksBlurb}
+
+Format: ${state.format === 'standard' ? 'Standard Constructed' : 'Alchemy'}
+
+Color identity: ${[...pickedColors].join('') || 'colorless'}
+
+Vibe (each 0-10):
+- Jank (0=tuned, 10=weird): ${state.vibe.jank}
+- Interactive (0=solitaire, 10=answering opponent): ${state.vibe.interactive}
+- Toolbox (0=four-ofs, 10=singletons+tutors): ${state.vibe.toolbox}
+- Combo (0=grind value, 10=assemble a specific interaction): ${state.vibe.combo}
+</build_request>
+
+<card_pool>
+Below is the FULL list of cards you may use, filtered to ${state.format} legal cards within the picked color identity. Do NOT use any card not in this list. Each entry: n=name, c=cost, t=type, o=oracle text, r=rarity, ci=color identity.
+
+${JSON.stringify(compactPool)}
+</card_pool>
+
+Build a legal deck matching these HARD CONSTRAINTS:
+- **EXACTLY 60 cards in the maindeck.** Count them. This is non-negotiable.
+- **Sideboard: 0-15 cards.** Optional but recommended.
+- **Every card must be in the <card_pool> list above** — verify each card name (the "n" field) before including it.
+- **Manabase: include real dual lands** from the pool, not just basics. Aim for 12+ sources of each color used for two-drops of that color.
+- **Arena-importable format**: "Deck\\n4 Card Name\\n..." then blank line then "Sideboard\\n..." if applicable.
+- **Group order in decklist**: creatures/spells first, then lands, then sideboard.
+
+Then provide play notes.
+
+Respond ONLY in this exact JSON structure, no preamble, no markdown fences:
+{
+  "deck_name": "A short flavorful name",
+  "tagline": "One sentence, italic-style, capturing the plan",
+  "archetype": "Name of the archetype from the library (or 'Mashup: X + Y' or 'Novel: description')",
+  "colors": "Color identity as a short label like 'G' or 'Bant (WUG)'",
+  "decklist": "Full Arena-importable text, using \\n for newlines",
+  "card_hints": {
+    "Card Name": "One cryptic line — a hint at why this card is here, not a full explanation"
+  },
+  "notes": {
+    "engine": "How the deck's engine works, 2-3 sentences",
+    "play_sequence": ["T1-2: ...", "T3: ...", "T4: ...", "T5: ..."],
+    "weakness": "What folds this deck",
+    "wildcard_cost": "Which cards cost rare/mythic wildcards, brief"
+  }
+}
+
+Card hints should be cryptic and playful — "wants friends in the graveyard", "doubles the last thing to happen", "makes the numbers bigger". One line per meaningful card (skip basic lands and obvious inclusions). This is for the user to hover on cards and get a hint without spoiling the puzzle of figuring out the engine.
+
+Follow the seven rules strictly. Never suggest a control shell, a Krenko-style single-point-of-failure build, or four+ colors.`;
+}
+
+function parseDeckResponse(text) {
+  // Strip any markdown fences that might slip in
+  const clean = text.replace(/```json\s*|\s*```/g, '').trim();
+  // Find the first { and last } to be safe
+  const start = clean.indexOf('{');
+  const end = clean.lastIndexOf('}');
+  if (start === -1 || end === -1) throw new Error('No JSON in response');
+  return JSON.parse(clean.slice(start, end + 1));
+}
+
+// ─────────────────────────────────────────────────────────────
+// RENDER OUTPUT
+// ─────────────────────────────────────────────────────────────
+function renderDeck(deck, validation) {
+  document.getElementById('deckName').textContent = deck.deck_name || 'Deck';
+  document.getElementById('deckTagline').textContent = deck.tagline || '';
+
+  // Build Arena-importable text from maindeck/sideboard arrays
+  const arenaText = buildArenaText(deck.maindeck || [], deck.sideboard || []);
+  deck._arenaText = arenaText;
+
+  const mainCount = validation?.mainCount ?? (deck.maindeck || []).reduce((s, e) => s + (e.c || 0), 0);
+  const sideCount = validation?.sideCount ?? (deck.sideboard || []).reduce((s, e) => s + (e.c || 0), 0);
+  const countBadge = mainCount === 60
+    ? `${mainCount} main${sideCount > 0 ? ' + ' + sideCount + ' side' : ''}`
+    : `⚠ ${mainCount} main${sideCount > 0 ? ' + ' + sideCount + ' side' : ''}`;
+
+  document.getElementById('deckMeta').textContent =
+    `${deck.archetype || ''} · ${deck.colors || ''} · ${countBadge}`;
+
+  // Render decklist with hover hints
+  renderDecklist(arenaText, deck.card_hints || {});
+
+  // Render notes
+  const notes = deck.notes || {};
+  const notesEl = document.getElementById('notesPanel');
+  let html = '';
+  if (notes.engine) html += `<h4>Engine</h4><p>${escapeHtml(notes.engine)}</p>`;
+  if (notes.play_sequence?.length) {
+    html += `<h4>Play sequence</h4><ul>${notes.play_sequence.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>`;
+  }
+  if (notes.weakness) html += `<h4>Weakness</h4><p>${escapeHtml(notes.weakness)}</p>`;
+  if (notes.wildcard_cost) html += `<h4>Wildcard cost</h4><p>${escapeHtml(notes.wildcard_cost)}</p>`;
+  notesEl.innerHTML = html;
+
+  document.getElementById('output').classList.add('active');
+  document.getElementById('output').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Wire up copy
+  document.getElementById('copyDeckBtn').onclick = () => {
+    navigator.clipboard.writeText(arenaText).then(() => {
+      const btn = document.getElementById('copyDeckBtn');
+      btn.textContent = 'Copied';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1600);
+    });
+  };
+}
+
+// Convert {n, c} arrays into Arena-format text with lands grouped last
+function buildArenaText(maindeck, sideboard) {
+  const isLand = (name) => {
+    const card = cardPool.find(c => c.name === name);
+    if (card) return (card.type_line || '').toLowerCase().includes('land');
+    // Basics
+    return ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes'].includes(name);
+  };
+  const spells = maindeck.filter(e => !isLand(e.n));
+  const lands = maindeck.filter(e => isLand(e.n));
+  let text = 'Deck\n';
+  spells.forEach(e => { text += `${e.c} ${e.n}\n`; });
+  lands.forEach(e => { text += `${e.c} ${e.n}\n`; });
+  if (sideboard && sideboard.length) {
+    text += '\nSideboard\n';
+    sideboard.forEach(e => { text += `${e.c} ${e.n}\n`; });
+  }
+  return text.trim();
+}
+
+function renderDecklist(text, hints) {
+  const lines = text.split('\n');
+  const rendered = lines.map(line => {
+    const match = line.match(/^(\d+)\s+(.+?)\s*$/);
+    if (!match) return escapeHtml(line);
+    const [, count, name] = match;
+    const isLand = /forest|island|plains|mountain|swamp|\bland\b/i.test(name) &&
+                   !hints[name]; // Non-land cards with "Land" in name still get hints
+    const hint = hints[name];
+    const cls = isLand ? 'card-line land' : 'card-line';
+    const dataHint = hint ? ` data-hint="${escapeHtml(hint)}"` : '';
+    return `<span class="${cls}"${dataHint}>${count} ${escapeHtml(name)}</span>`;
+  }).join('\n');
+  document.getElementById('deckList').innerHTML = rendered;
+
+  // Wire up hint tooltips
+  const tooltip = document.getElementById('hintTooltip');
+  document.querySelectorAll('.card-line[data-hint]').forEach(el => {
+    el.addEventListener('mouseenter', (e) => {
+      tooltip.textContent = el.dataset.hint;
+      tooltip.classList.add('active');
+    });
+    el.addEventListener('mousemove', (e) => {
+      tooltip.style.left = (e.clientX + 14) + 'px';
+      tooltip.style.top = (e.clientY + 14) + 'px';
+    });
+    el.addEventListener('mouseleave', () => {
+      tooltip.classList.remove('active');
+    });
+  });
+}
+
+function countCards(text) {
+  let total = 0;
+  text.split('\n').forEach(line => {
+    if (/^sideboard/i.test(line.trim())) return;
+    const m = line.match(/^(\d+)\s+/);
+    if (m) total += parseInt(m[1], 10);
+  });
+  return total;
+}
+
+// ─────────────────────────────────────────────────────────────
+// UTILS
+// ─────────────────────────────────────────────────────────────
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function showError(msg, withRetry = false) {
+  const el = document.getElementById('errorBox');
+  el.innerHTML = escapeHtml(msg);
+  if (withRetry) {
+    const btn = document.createElement('button');
+    btn.textContent = 'Retry';
+    btn.style.cssText = 'margin-left: 12px; background: transparent; border: 1px solid currentColor; color: inherit; padding: 4px 10px; border-radius: 3px; cursor: pointer; font-family: inherit; font-size: 11px;';
+    btn.onclick = () => loadCardPool();
+    el.appendChild(btn);
+  }
+  el.classList.add('active');
+}
+function hideError() {
+  document.getElementById('errorBox').classList.remove('active');
+}
+
+// Card input is focused after pool loads (see loadCardPool)
+</script>
+</body>
+</html>
