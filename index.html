@@ -1353,11 +1353,13 @@ Format: ${state.format === 'standard' ? 'Standard Constructed' : 'Alchemy'}
 
 Color identity: ${[...pickedColors].join('') || 'colorless'}
 
-Vibe (each 0-10):
-- Jank (0=tuned, 10=weird): ${state.vibe.jank}
-- Interactive (0=solitaire, 10=answering opponent): ${state.vibe.interactive}
-- Toolbox (0=four-ofs, 10=singletons+tutors): ${state.vibe.toolbox}
-- Combo (0=grind value, 10=assemble a specific interaction): ${state.vibe.combo}
+Vibe tuning (these modulate WITHIN the seven rules — they are NOT overrides):
+- Rule 4 (never empty hand) is a HARD FLOOR regardless of sliders. Even at Combo 10, include at least one of: cantrips/looting, modal never-dead cards, or graveyard recursion as a second hand.
+- Rule 5 (interaction that advances the plan) is also a floor — include at least 3-4 pieces of removal that double as tempo or burn, even at Solitaire 0.
+- Jank (0=tuned/best-in-slot, 10=weird janky includes): ${state.vibe.jank}
+- Interactive (0=do-my-thing/ignore opponent, 10=answer-heavy): ${state.vibe.interactive}
+- Toolbox (0=four-ofs/focused plan, 10=singletons+tutors): ${state.vibe.toolbox}
+- Combo (0=grind value/card advantage first, 10=assemble specific interaction): ${state.vibe.combo}
 </build_request>
 
 <card_pool>
@@ -1373,6 +1375,8 @@ Build a legal deck matching these HARD CONSTRAINTS:
 - **Manabase: include real dual lands** from the pool, not just basics. Aim for 12+ sources of each color used for two-drops of that color.
 - **Arena-importable format**: "Deck\\n4 Card Name\\n..." then blank line then "Sideboard\\n..." if applicable.
 - **Group order in decklist**: creatures/spells first, then lands, then sideboard.
+- **Trigger coherence**: Before finalizing, check every card with a triggered ability against the deck's actual composition. If a card says "whenever you cast a noncreature spell," count your noncreature spells — there must be at least 16 for it to be worth running; if you're short, either cut the trigger card or rebuild the spell count to support it. Apply the same logic to any density-dependent trigger (tribal, landfall, creature ETBs, etc.).
+- **Archetype primacy**: When seed cards suggest conflicting archetypes (e.g. creature-heavy tribal vs. spells-matter), pick ONE as the primary engine and subordinate the others. Do not split the deck's density requirements between two incompatible engines — a spells-matter deck needs ~18 noncreature spells; a creature-heavy deck needs ~24 creatures; you cannot satisfy both at once.
 
 Then provide play notes.
 
@@ -1396,7 +1400,16 @@ Respond ONLY in this exact JSON structure, no preamble, no markdown fences:
 
 Card hints should be cryptic and playful — "wants friends in the graveyard", "doubles the last thing to happen", "makes the numbers bigger". One line per meaningful card (skip basic lands and obvious inclusions). This is for the user to hover on cards and get a hint without spoiling the puzzle of figuring out the engine.
 
-Follow the seven rules strictly. Never suggest a control shell, a Krenko-style single-point-of-failure build, or four+ colors.`;
+FINAL CHECKLIST before outputting — verify the deck satisfies all seven rules:
+1. Redundancy: no single card is the only piece doing its job
+2. Multipliers stacked: at least two effects that modify other effects
+3. Singletons have recursion: if running 1-ofs, there are tutors or graveyard retrieval
+4. NEVER EMPTY HAND: cantrips, modal cards, or recursion present — this is mandatory
+5. Interaction advances the plan: removal doubles as tempo or burn, no pure counterspells
+6. One stupid big finisher, not a stack of six-drops
+7. Three colors max, dual lands prioritized
+
+Never suggest a control shell, a Krenko-style single-point-of-failure build, or four+ colors.`;
 }
 
 function parseDeckResponse(text) {
