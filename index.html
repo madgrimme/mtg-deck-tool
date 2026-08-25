@@ -1007,7 +1007,9 @@ function pickCard(name) {
     }
   }
 
-  state.selectedCards.push({ ...card, count: 4 });
+  state.selectedCards.push(card);
+  state.cardCounts = state.cardCounts || {};
+  state.cardCounts[card.name] = 4;
   state.forcedBuildAround = false;
   altPanel.classList.remove('active');
   renderChips();
@@ -1018,6 +1020,7 @@ function pickCard(name) {
 
 function removeCard(name) {
   state.selectedCards = state.selectedCards.filter(c => c.name !== name);
+  if (state.cardCounts) delete state.cardCounts[name];
   renderChips();
   checkColorIdentity();
   updateGenerateBtn();
@@ -1034,6 +1037,8 @@ function renderChips() {
     let oracle = card.oracle_text || (card.card_faces?.map(f => `${f.name}\n${f.oracle_text}`).join('\n\n// ')) || '';
     let cost = card.mana_cost || (card.card_faces?.[0]?.mana_cost) || '';
 
+    const count = (state.cardCounts && state.cardCounts[card.name]) || 4;
+
     chip.innerHTML = `
       <img src="${escapeHtml(img)}" alt="">
       <div class="chip-info">
@@ -1041,9 +1046,9 @@ function renderChips() {
         <span class="chip-cost">${escapeHtml(cost)} · ${escapeHtml(card.type_line || '').split('—')[0].trim()}</span>
       </div>
       <div class="chip-count">
-        <button class="count-dec" title="Fewer copies" ${card.count <= 1 ? 'disabled' : ''}>−</button>
-        <span class="count-val">${card.count}</span>
-        <button class="count-inc" title="More copies" ${card.count >= 4 ? 'disabled' : ''}>+</button>
+        <button class="count-dec" title="Fewer copies" ${count <= 1 ? 'disabled' : ''}>−</button>
+        <span class="count-val">${count}</span>
+        <button class="count-inc" title="More copies" ${count >= 4 ? 'disabled' : ''}>+</button>
       </div>
       <button class="chip-remove" data-name="${escapeHtml(card.name)}" title="Remove">✕</button>
     `;
@@ -1055,13 +1060,13 @@ function renderChips() {
 
     chip.querySelector('.count-dec').addEventListener('click', (e) => {
       e.stopPropagation();
-      const c = state.selectedCards.find(c => c.name === card.name);
-      if (c && c.count > 1) { c.count--; renderChips(); }
+      state.cardCounts = state.cardCounts || {};
+      if ((state.cardCounts[card.name] || 4) > 1) { state.cardCounts[card.name] = (state.cardCounts[card.name] || 4) - 1; renderChips(); }
     });
     chip.querySelector('.count-inc').addEventListener('click', (e) => {
       e.stopPropagation();
-      const c = state.selectedCards.find(c => c.name === card.name);
-      if (c && c.count < 4) { c.count++; renderChips(); }
+      state.cardCounts = state.cardCounts || {};
+      if ((state.cardCounts[card.name] || 4) < 4) { state.cardCounts[card.name] = (state.cardCounts[card.name] || 4) + 1; renderChips(); }
     });
     chip.querySelector('.chip-remove').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1387,8 +1392,9 @@ function buildPrompt() {
   const picksBlurb = state.selectedCards.map(c => {
     const cost = c.mana_cost || c.card_faces?.[0]?.mana_cost || '';
     const oracle = c.oracle_text || c.card_faces?.map(f => `${f.name}: ${f.oracle_text}`).join(' // ') || '';
-    const countNote = c.count < 4
-      ? `Owner has ${c.count} cop${c.count === 1 ? 'y' : 'ies'} — run exactly ${c.count} in the deck${c.count === 1 ? '; treat as a singleton and include recursion/tutors to find it' : ''}.`
+    const count = (state.cardCounts && state.cardCounts[c.name]) || 4;
+    const countNote = count < 4
+      ? `Owner has ${count} cop${count === 1 ? 'y' : 'ies'} — run exactly ${count} in the deck${count === 1 ? '; treat as a singleton and include recursion/tutors to find it' : ''}.`
       : `Owner has a full playset — run up to 4.`;
     return `- ${c.name} ${cost} (${c.type_line}): ${oracle}\n  ${countNote}`;
   }).join('\n');
