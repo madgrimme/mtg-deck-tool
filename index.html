@@ -619,6 +619,47 @@
     background: var(--burn);
     color: var(--bg-deep);
   }
+  .chip-count {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  .chip-count button {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    color: var(--slime);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    width: 22px;
+    height: 22px;
+    border-radius: 2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    padding: 0;
+  }
+  .chip-count button:hover {
+    background: var(--slime);
+    color: var(--bg-deep);
+    border-color: var(--slime);
+  }
+  .chip-count button:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .chip-count .count-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--ink);
+    min-width: 14px;
+    text-align: center;
+  }
   .color-warning {
     display: none;
     margin-top: 12px;
@@ -966,7 +1007,7 @@ function pickCard(name) {
     }
   }
 
-  state.selectedCards.push(card);
+  state.selectedCards.push({ ...card, count: 4 });
   state.forcedBuildAround = false;
   altPanel.classList.remove('active');
   renderChips();
@@ -999,6 +1040,11 @@ function renderChips() {
         <span class="chip-name">${escapeHtml(card.name)}</span>
         <span class="chip-cost">${escapeHtml(cost)} · ${escapeHtml(card.type_line || '').split('—')[0].trim()}</span>
       </div>
+      <div class="chip-count">
+        <button class="count-dec" title="Fewer copies" ${card.count <= 1 ? 'disabled' : ''}>−</button>
+        <span class="count-val">${card.count}</span>
+        <button class="count-inc" title="More copies" ${card.count >= 4 ? 'disabled' : ''}>+</button>
+      </div>
       <button class="chip-remove" data-name="${escapeHtml(card.name)}" title="Remove">✕</button>
     `;
 
@@ -1007,6 +1053,16 @@ function renderChips() {
     chip.addEventListener('mousemove', movePreview);
     chip.addEventListener('mouseleave', hidePreview);
 
+    chip.querySelector('.count-dec').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const c = state.selectedCards.find(c => c.name === card.name);
+      if (c && c.count > 1) { c.count--; renderChips(); }
+    });
+    chip.querySelector('.count-inc').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const c = state.selectedCards.find(c => c.name === card.name);
+      if (c && c.count < 4) { c.count++; renderChips(); }
+    });
     chip.querySelector('.chip-remove').addEventListener('click', (e) => {
       e.stopPropagation();
       hidePreview();
@@ -1331,7 +1387,10 @@ function buildPrompt() {
   const picksBlurb = state.selectedCards.map(c => {
     const cost = c.mana_cost || c.card_faces?.[0]?.mana_cost || '';
     const oracle = c.oracle_text || c.card_faces?.map(f => `${f.name}: ${f.oracle_text}`).join(' // ') || '';
-    return `- ${c.name} ${cost} (${c.type_line}): ${oracle}`;
+    const countNote = c.count < 4
+      ? `Owner has ${c.count} cop${c.count === 1 ? 'y' : 'ies'} — run exactly ${c.count} in the deck${c.count === 1 ? '; treat as a singleton and include recursion/tutors to find it' : ''}.`
+      : `Owner has a full playset — run up to 4.`;
+    return `- ${c.name} ${cost} (${c.type_line}): ${oracle}\n  ${countNote}`;
   }).join('\n');
 
   console.log(`Sending ${compactPool.length} cards in the pool to Claude`);
