@@ -711,6 +711,76 @@
   }
   .model-badge .model-name { color: var(--slime); }
 
+  .mode-toggle {
+    display: flex;
+    gap: 0;
+    margin-bottom: 24px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    overflow: hidden;
+    width: fit-content;
+  }
+  .mode-toggle button {
+    background: transparent;
+    border: none;
+    color: var(--ink-muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    padding: 10px 20px;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-right: 1px solid var(--border-strong);
+  }
+  .mode-toggle button:last-child { border-right: none; }
+  .mode-toggle button.active { background: var(--slime); color: var(--bg-deep); font-weight: 700; }
+  .mode-toggle button:not(.active):hover { background: var(--bg-elevated); color: var(--ink); }
+
+  .scout-output { display: none; margin-top: 24px; }
+  .scout-output.active { display: block; }
+  .scout-summary {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 18px;
+    font-weight: 300;
+    color: var(--ink-muted);
+    line-height: 1.5;
+    margin-bottom: 32px;
+    max-width: 680px;
+  }
+  .scout-category { margin-bottom: 32px; }
+  .scout-category-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--slime);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .scout-cards { display: flex; flex-direction: column; gap: 6px; }
+  .scout-card {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+    flex-wrap: wrap;
+  }
+  .scout-card:hover { border-color: var(--slime); }
+  .scout-card.expanded { border-color: var(--slime); background: var(--bg-elevated); }
+  .scout-card-name { font-family: 'Fraunces', serif; font-style: italic; font-size: 15px; color: var(--slime-bright); white-space: nowrap; min-width: 180px; }
+  .scout-card-cost { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--ink-quiet); white-space: nowrap; }
+  .scout-card-hint { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-quiet); font-style: italic; flex: 1; }
+  .scout-card-why { display: none; width: 100%; font-size: 13px; color: var(--ink-muted); line-height: 1.5; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+  .scout-card.expanded .scout-card-why { display: block; }
+
 </style>
 </head>
 <body>
@@ -788,7 +858,13 @@
     </div>
   </div>
 
-  <button class="generate-btn" id="generateBtn" disabled>Generate deck</button>
+  <!-- Mode toggle -->
+  <div class="mode-toggle">
+    <button id="modeDeck" class="active">Build Deck</button>
+    <button id="modeScout">Scout Cards</button>
+  </div>
+
+  <button class="generate-btn" id="generateBtn" disabled>Build deck</button>
   <div class="error" id="errorBox"></div>
 
   <!-- Loading -->
@@ -797,7 +873,10 @@
     <div class="dots"><span>·</span><span>·</span><span>·</span></div>
   </div>
 
-  <!-- Output -->
+  <!-- Scout output -->
+  <div class="scout-output" id="scoutOutput"></div>
+
+  <!-- Deck output -->
   <div class="output" id="output">
     <div class="output-header">
       <div>
@@ -829,6 +908,7 @@ const state = {
   selectedCards: [],  // array of card objects
   MAX_CARDS: 5,
   format: 'standard',
+  mode: 'deck', // 'deck' | 'scout'
   vibe: { jank: 4, interactive: 5, toolbox: 6, combo: 6 },
   forcedBuildAround: false, // user overrode the "not a build-around" warning
 };
@@ -1203,15 +1283,37 @@ function updateGenerateBtn() {
   state.selectedCards.forEach(c => (c.color_identity || []).forEach(k => colors.add(k)));
   const tooManyColors = colors.size >= 4;
   generateBtn.disabled = state.selectedCards.length === 0 || tooManyColors;
-  generateBtn.textContent = state.selectedCards.length === 0
-    ? 'Generate deck'
-    : `Generate deck around ${state.selectedCards.length} card${state.selectedCards.length > 1 ? 's' : ''}`;
+  const n = state.selectedCards.length;
+  if (state.mode === 'scout') {
+    generateBtn.textContent = n === 0 ? 'Scout cards' : `Scout synergies for ${n} card${n > 1 ? 's' : ''}`;
+  } else {
+    generateBtn.textContent = n === 0 ? 'Build deck' : `Build deck around ${n} card${n > 1 ? 's' : ''}`;
+  }
 }
+
+// Mode toggle
+document.getElementById('modeDeck').addEventListener('click', () => {
+  state.mode = 'deck';
+  document.getElementById('modeDeck').classList.add('active');
+  document.getElementById('modeScout').classList.remove('active');
+  document.getElementById('scoutOutput').classList.remove('active');
+  updateGenerateBtn();
+});
+document.getElementById('modeScout').addEventListener('click', () => {
+  state.mode = 'scout';
+  document.getElementById('modeScout').classList.add('active');
+  document.getElementById('modeDeck').classList.remove('active');
+  document.getElementById('output').classList.remove('active');
+  updateGenerateBtn();
+});
 
 // ─────────────────────────────────────────────────────────────
 // GENERATE — call Claude via /v1/messages
 // ─────────────────────────────────────────────────────────────
-generateBtn.addEventListener('click', generateDeck);
+generateBtn.addEventListener('click', () => {
+  if (state.mode === 'scout') scoutCards();
+  else generateDeck();
+});
 
 async function generateDeck() {
   hideError();
@@ -1475,6 +1577,152 @@ FINAL CHECKLIST before outputting — verify the deck satisfies all seven rules:
 7. Three colors max, dual lands prioritized
 
 Never suggest a control shell, a Krenko-style single-point-of-failure build, or four+ colors.`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// SCOUT MODE
+// ─────────────────────────────────────────────────────────────
+function buildScoutPrompt() {
+  const pickedColors = new Set();
+  state.selectedCards.forEach(c => (c.color_identity || []).forEach(k => pickedColors.add(k)));
+
+  const picksBlurb = state.selectedCards.map(c => {
+    const cost = c.mana_cost || c.card_faces?.[0]?.mana_cost || '';
+    const oracle = c.oracle_text || c.card_faces?.map(f => `${f.name}: ${f.oracle_text}`).join(' // ') || '';
+    return `- ${c.name} ${cost} (${c.type_line}): ${oracle}`;
+  }).join('\n');
+
+  // Compact pool for scout — name, cost, type, oracle truncated to 100 chars
+  const compactPool = cardPool
+    .filter(c => {
+      const ci = c.color_identity || [];
+      if (ci.length === 0) return true;
+      return ci.every(k => pickedColors.has(k));
+    })
+    .map(c => ({
+      n: c.name,
+      c: c.mana_cost || '',
+      t: (c.type_line || '').split('—')[0].trim(),
+      o: (c.oracle_text || '').slice(0, 100),
+      r: c.rarity,
+    }));
+
+  return `You are a Magic: The Gathering synergy scout for Madgrimme, an MTG Arena player.
+
+Madgrimme's style: busy interconnected engines, multipliers stacking behind payoffs, never empty hand, removal that advances the plan, max three colors. Hates topdeck mode and pure control.
+
+Vibe tuning for this scout (lean the suggestions accordingly):
+- Jank (0=tuned, 10=weird): ${state.vibe.jank}
+- Interactive (0=do-my-thing, 10=answer-heavy): ${state.vibe.interactive}
+- Toolbox (0=focused, 10=singletons+tutors): ${state.vibe.toolbox}
+- Combo (0=value, 10=specific interaction): ${state.vibe.combo}
+
+Seed cards (what Madgrimme wants to build around):
+${picksBlurb}
+
+Format: ${state.format === 'standard' ? 'Standard Constructed' : 'Alchemy'}
+Color identity: ${[...pickedColors].join('') || 'colorless'}
+
+Your job: find cards from the pool below that synergize with the seed cards. Do NOT build a deck. Return a curated list of 20-35 interesting cards grouped into these roles:
+- Multipliers: cards that scale or double what the seeds do
+- Enablers: cards that make the seeds work faster or more reliably
+- Redundancy: cards that do a similar thing to a seed (backup pieces)
+- Payoffs: cards that win the game once the seeds are firing
+- Interaction: removal or answers that also advance the plan
+
+Skip obvious includes (basic lands, generic ramp with no synergy). Surface cards Madgrimme might not have considered. Lean toward unusual finds over the obvious picks. Skip pure counterspells.
+
+Card pool (name · cost · type · oracle snippet):
+${compactPool.map(c => `${c.n} · ${c.c} · ${c.t} · ${c.o}`).join('\n')}
+
+Respond ONLY in this exact JSON, no preamble, no markdown fences:
+{
+  "scout_name": "short evocative name for this synergy cluster",
+  "summary": "2-3 sentences on what these seeds want to do together and what kind of deck they suggest",
+  "categories": [
+    {
+      "role": "Multipliers",
+      "cards": [
+        { "name": "Card Name", "cost": "{2}{G}", "hint": "cryptic one-line hint", "why": "one sentence on why it synergizes" }
+      ]
+    }
+  ]
+}`;
+}
+
+async function scoutCards() {
+  hideError();
+  document.getElementById('output').classList.remove('active');
+  document.getElementById('scoutOutput').classList.remove('active');
+  document.getElementById('loading').classList.add('active');
+  document.getElementById('loadingMsg').textContent = 'Scouting the pool…';
+  generateBtn.disabled = true;
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 4000,
+        messages: [{ role: 'user', content: buildScoutPrompt() }],
+      }),
+    });
+    if (!response.ok) throw new Error(`API error: ${response.status}`);
+    const data = await response.json();
+    const text = data.content.map(b => b.text || '').join('');
+    const clean = text.replace(/```json\s*|\s*```/g, '').trim();
+    const parsed = JSON.parse(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1));
+    renderScout(parsed);
+  } catch (err) {
+    showError(`Scout failed: ${err.message}`);
+  } finally {
+    document.getElementById('loading').classList.remove('active');
+    generateBtn.disabled = false;
+  }
+}
+
+function renderScout(data) {
+  const el = document.getElementById('scoutOutput');
+  el.innerHTML = '';
+
+  const nameEl = document.createElement('h2');
+  nameEl.style.cssText = 'font-family: Fraunces, serif; font-style: italic; font-size: 28px; color: var(--slime-bright); margin-bottom: 12px;';
+  nameEl.textContent = data.scout_name;
+  el.appendChild(nameEl);
+
+  const summaryEl = document.createElement('p');
+  summaryEl.className = 'scout-summary';
+  summaryEl.textContent = data.summary;
+  el.appendChild(summaryEl);
+
+  (data.categories || []).forEach(cat => {
+    if (!cat.cards || cat.cards.length === 0) return;
+    const catEl = document.createElement('div');
+    catEl.className = 'scout-category';
+    catEl.innerHTML = `<div class="scout-category-label">${cat.role} · ${cat.cards.length} cards</div>`;
+
+    const cardsEl = document.createElement('div');
+    cardsEl.className = 'scout-cards';
+
+    cat.cards.forEach(card => {
+      const cardEl = document.createElement('div');
+      cardEl.className = 'scout-card';
+      cardEl.innerHTML = `
+        <span class="scout-card-name">${card.name}</span>
+        <span class="scout-card-cost">${card.cost || ''}</span>
+        <span class="scout-card-hint">${card.hint || ''}</span>
+        <div class="scout-card-why">${card.why || ''}</div>
+      `;
+      cardEl.addEventListener('click', () => cardEl.classList.toggle('expanded'));
+      cardsEl.appendChild(cardEl);
+    });
+
+    catEl.appendChild(cardsEl);
+    el.appendChild(catEl);
+  });
+
+  el.classList.add('active');
 }
 
 function parseDeckResponse(text) {
