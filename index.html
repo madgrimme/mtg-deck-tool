@@ -861,7 +861,8 @@
   <!-- Mode toggle -->
   <div class="mode-toggle">
     <button id="modeDeck" class="active">Build Deck</button>
-    <button id="modeScout">Scout Cards</button>
+    <button id="modeScout">Scout Synergies</button>
+    <button id="modeAlt">Find Alternatives</button>
   </div>
 
   <button class="generate-btn" id="generateBtn" disabled>Build deck</button>
@@ -875,6 +876,9 @@
 
   <!-- Scout output -->
   <div class="scout-output" id="scoutOutput"></div>
+
+  <!-- Alternatives output -->
+  <div class="scout-output" id="altOutput"></div>
 
   <!-- Deck output -->
   <div class="output" id="output">
@@ -1285,25 +1289,42 @@ function updateGenerateBtn() {
   generateBtn.disabled = state.selectedCards.length === 0 || tooManyColors;
   const n = state.selectedCards.length;
   if (state.mode === 'scout') {
-    generateBtn.textContent = n === 0 ? 'Scout cards' : `Scout synergies for ${n} card${n > 1 ? 's' : ''}`;
+    generateBtn.textContent = n === 0 ? 'Scout synergies' : `Scout synergies for ${n} card${n > 1 ? 's' : ''}`;
+  } else if (state.mode === 'alt') {
+    generateBtn.textContent = n === 0 ? 'Find alternatives' : `Find alternatives for ${n} card${n > 1 ? 's' : ''}`;
   } else {
     generateBtn.textContent = n === 0 ? 'Build deck' : `Build deck around ${n} card${n > 1 ? 's' : ''}`;
   }
 }
 
 // Mode toggle
+function clearOutputs() {
+  document.getElementById('output').classList.remove('active');
+  document.getElementById('scoutOutput').classList.remove('active');
+  document.getElementById('altOutput').classList.remove('active');
+}
 document.getElementById('modeDeck').addEventListener('click', () => {
   state.mode = 'deck';
   document.getElementById('modeDeck').classList.add('active');
   document.getElementById('modeScout').classList.remove('active');
-  document.getElementById('scoutOutput').classList.remove('active');
+  document.getElementById('modeAlt').classList.remove('active');
+  clearOutputs();
   updateGenerateBtn();
 });
 document.getElementById('modeScout').addEventListener('click', () => {
   state.mode = 'scout';
   document.getElementById('modeScout').classList.add('active');
   document.getElementById('modeDeck').classList.remove('active');
-  document.getElementById('output').classList.remove('active');
+  document.getElementById('modeAlt').classList.remove('active');
+  clearOutputs();
+  updateGenerateBtn();
+});
+document.getElementById('modeAlt').addEventListener('click', () => {
+  state.mode = 'alt';
+  document.getElementById('modeAlt').classList.add('active');
+  document.getElementById('modeDeck').classList.remove('active');
+  document.getElementById('modeScout').classList.remove('active');
+  clearOutputs();
   updateGenerateBtn();
 });
 
@@ -1312,6 +1333,7 @@ document.getElementById('modeScout').addEventListener('click', () => {
 // ─────────────────────────────────────────────────────────────
 generateBtn.addEventListener('click', () => {
   if (state.mode === 'scout') scoutCards();
+  else if (state.mode === 'alt') findAlternatives();
   else generateDeck();
 });
 
@@ -1720,6 +1742,145 @@ function renderScout(data) {
 
     catEl.appendChild(cardsEl);
     el.appendChild(catEl);
+  });
+
+  el.classList.add('active');
+}
+
+// ─────────────────────────────────────────────────────────────
+// ALTERNATIVES MODE
+// ─────────────────────────────────────────────────────────────
+function buildAltPrompt() {
+  const picksBlurb = state.selectedCards.map(c => {
+    const cost = c.mana_cost || c.card_faces?.[0]?.mana_cost || '';
+    const oracle = c.oracle_text || c.card_faces?.map(f => `${f.name}: ${f.oracle_text}`).join(' // ') || '';
+    return `- ${c.name} ${cost} (${c.type_line}): ${oracle}`;
+  }).join('\n');
+
+  return `You are a Magic: The Gathering card advisor for Madgrimme, an f2p MTG Arena player in Standard/Alchemy.
+
+For each seed card below, find comparable Standard/Alchemy-legal alternatives — cards that occupy the same design space or fill the same role in a deck. Group alternatives for each seed into three tiers:
+
+- **Cheaper / Budget**: lower mana cost or lower wildcard rarity, weaker but accessible. Good for testing the concept or when crafting the real card isn't viable yet.
+- **Lateral / Same role**: similar cost and power level but different angle — different colors, different trigger condition, different payoff shape. Use when the original doesn't fit the deck's colors or style.
+- **Upgrade / More powerful**: costs more mana or more wildcards but does more. Worth crafting eventually; note what you gain.
+
+For each alternative give:
+- The card name and mana cost
+- One-line trade-off: what you gain vs. what you lose compared to the seed
+- Wildcard rarity: common / uncommon / rare / mythic
+
+Madgrimme's context:
+- Formats: Standard and Alchemy (both legal)
+- Style: multipliers stacking behind payoffs, never empty hand, removal that advances the plan, max three colors
+- F2p: rare and mythic wildcards are scarce — flag rarity clearly, note when a cheaper alternative is genuinely close enough
+- Vibe: Jank ${state.vibe.jank}/10, Interactive ${state.vibe.interactive}/10, Toolbox ${state.vibe.toolbox}/10, Combo ${state.vibe.combo}/10
+
+Seed cards:
+${picksBlurb}
+
+Respond ONLY in this exact JSON, no preamble, no markdown fences:
+{
+  "cards": [
+    {
+      "seed": "Seed Card Name",
+      "role": "one-line description of what this card does in a deck",
+      "tiers": {
+        "budget": [
+          { "name": "Card Name", "cost": "{1}{G}", "tradeoff": "what you gain vs lose", "rarity": "uncommon" }
+        ],
+        "lateral": [
+          { "name": "Card Name", "cost": "{2}{W}", "tradeoff": "what you gain vs lose", "rarity": "rare" }
+        ],
+        "upgrade": [
+          { "name": "Card Name", "cost": "{3}{G}{G}", "tradeoff": "what you gain vs lose", "rarity": "mythic" }
+        ]
+      }
+    }
+  ]
+}`;
+}
+
+async function findAlternatives() {
+  hideError();
+  clearOutputs();
+  document.getElementById('loading').classList.add('active');
+  document.getElementById('loadingMsg').textContent = 'Scanning the pool for alternatives…';
+  generateBtn.disabled = true;
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 3000,
+        messages: [{ role: 'user', content: buildAltPrompt() }],
+      }),
+    });
+    if (!response.ok) throw new Error(`API error: ${response.status}`);
+    const data = await response.json();
+    const text = data.content.map(b => b.text || '').join('');
+    const clean = text.replace(/```json\s*|\s*```/g, '').trim();
+    const parsed = JSON.parse(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1));
+    renderAlternatives(parsed);
+  } catch (err) {
+    showError(`Alternatives failed: ${err.message}`);
+  } finally {
+    document.getElementById('loading').classList.remove('active');
+    generateBtn.disabled = false;
+  }
+}
+
+const RARITY_COLOR = { common: 'var(--ink-quiet)', uncommon: 'var(--blue-mana)', rare: 'var(--toxin)', mythic: 'var(--burn)' };
+const TIER_LABEL = { budget: 'Cheaper / Budget', lateral: 'Lateral / Same Role', upgrade: 'Upgrade / More Powerful' };
+
+function renderAlternatives(data) {
+  const el = document.getElementById('altOutput');
+  el.innerHTML = '';
+
+  const titleEl = document.createElement('h2');
+  titleEl.style.cssText = 'font-family: Fraunces, serif; font-style: italic; font-size: 28px; color: var(--slime-bright); margin-bottom: 32px;';
+  titleEl.textContent = 'Alternatives';
+  el.appendChild(titleEl);
+
+  (data.cards || []).forEach(entry => {
+    const seedEl = document.createElement('div');
+    seedEl.className = 'scout-category';
+
+    seedEl.innerHTML = `<div class="scout-category-label">${entry.seed}</div>
+      <div style="font-family: JetBrains Mono, monospace; font-size: 11px; color: var(--ink-muted); margin-bottom: 16px; font-style: italic;">${entry.role || ''}</div>`;
+
+    ['budget', 'lateral', 'upgrade'].forEach(tier => {
+      const cards = entry.tiers?.[tier];
+      if (!cards || cards.length === 0) return;
+
+      const tierHead = document.createElement('div');
+      tierHead.style.cssText = 'font-family: JetBrains Mono, monospace; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-quiet); margin: 14px 0 8px;';
+      tierHead.textContent = TIER_LABEL[tier];
+      seedEl.appendChild(tierHead);
+
+      const cardsEl = document.createElement('div');
+      cardsEl.className = 'scout-cards';
+
+      cards.forEach(card => {
+        const rarityColor = RARITY_COLOR[card.rarity] || 'var(--ink-quiet)';
+        const cardEl = document.createElement('div');
+        cardEl.className = 'scout-card';
+        cardEl.style.cursor = 'default';
+        cardEl.innerHTML = `
+          <span class="scout-card-name">${card.name}</span>
+          <span class="scout-card-cost">${card.cost || ''}</span>
+          <span class="scout-card-hint" style="flex:1">${card.tradeoff || ''}</span>
+          <span style="font-family: JetBrains Mono, monospace; font-size: 10px; color: ${rarityColor}; text-transform: uppercase; letter-spacing: 0.12em; white-space: nowrap;">${card.rarity || ''}</span>
+        `;
+        cardsEl.appendChild(cardEl);
+      });
+
+      seedEl.appendChild(cardsEl);
+    });
+
+    el.appendChild(seedEl);
   });
 
   el.classList.add('active');
